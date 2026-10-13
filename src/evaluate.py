@@ -141,5 +141,4 @@ def run_cv(splits: Splits) -> pd.DataFrame:
     cv_summary = (
         pd.DataFrame(rows).sort_values("cv_mean", ascending=False).reset_index(drop=True)
     )
-    cv_summary.to_csv(CV_SUMMARY_CSV, index=False)
     return cv_summary

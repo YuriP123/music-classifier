@@ -1,9 +1,16 @@
 from src.config import OUTPUTS_DIR, MODELS_DIR, RNG
 from src.data import build_dataset, make_splits, overlap_report, build_subgenres
-from src.evaluate import evaluate_all, evaluate_model, plot_confusion_matrix
 from src.train import train_all
+import argparse
 import pandas as pd
 import seaborn as sns
+import matplotlib.pyplot as plt
+from src.evaluate import (
+      evaluate_all,
+      evaluate_model,
+      plot_confusion_matrix,
+      run_cv,
+  )
 from sklearn.dummy import DummyClassifier
 sns.set_context("notebook")
 
@@ -26,7 +33,7 @@ def print_genreinfo(dataset: pd.DataFrame):
     print(pd.crosstab(dataset["genre"], dataset["fma_split"]))
 
 
-def main() -> None:
+def main(skip_cv=False) -> None:
     sns.set_context("notebook")
     dataset, feature_cols = build_dataset(subgenre=True)
     rockdf = dataset[(dataset["genre"] == "Rock") & dataset["subgenre"].notna()].copy()
@@ -121,6 +128,13 @@ def main() -> None:
         X_Edmeval, edmsplits.ytest, edmsplits.label_encoder,
     )
 
+    if not skip_cv:
+        rock_cv = run_cv(rocksplits)
+        edm_cv = run_cv(edmsplits)
+        rock_cv.to_csv(OUTPUTS_DIR / "cv_summary_rock.csv", index=False)
+        edm_cv.to_csv(OUTPUTS_DIR / "cv_summary_edm.csv", index=False)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -129,5 +143,5 @@ if __name__ == "__main__":
         help="Skip artist-grouped 5-fold CV (much faster; holdout only).",
     )
     args = parser.parse_args()
-    main()
+    main(skip_cv=args.skip_cv)
 
