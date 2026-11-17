@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from src import utils
+from src.utils import get_series
 from src.config import DATASET_CSV, IDS_PATH, METADATA_DIR, X_PATH
 from src.features import feature_column_names, run_extraction
 
@@ -26,26 +27,63 @@ class Splits:
     ytest: np.ndarray
 
 def load_tracks() -> pd.DataFrame:
-    return utils.load(METADATA_DIR / "tracks.csv")
+    tracks = utils.load(METADATA_DIR / "tracks.csv")
+    if not isinstance(tracks, pd.DataFrame):
+        raise TypeError("Unable to load tracks")
+    else:
+        return tracks
 
 def build_genre_labels(tracks: pd.DataFrame) -> pd.DataFrame:
-    in_medium = tracks[("set", "subset")] <= "medium"
-    has_genre = tracks[("track", "genre_top")].notna()
-    subset_df = tracks[in_medium & has_genre]
+    subsets = tracks[("set", "subset")]
+    genres = tracks[("track", "genre_top")]
 
-    genre_labels = (
-        subset_df[("track", "genre_top")]
-        .astype(str)
-        .rename("genre")
-        .to_frame()
+    if not isinstance(subsets, pd.Series):
+        raise TypeError("series `subsets` does not exist")
+
+    if not isinstance(genres, pd.Series):
+        raise TypeError("series `genres` does not exist")
+
+    mask = (subsets <= "medium") & (genres).notna()
+    labels = genres.loc[mask].astype(str).to_frame(name="genre")
+    labels.index.name = "track_id"
+    return labels
+
+def mapEdmLabels(genre_ids,edm_hash: dict[int,str]) -> list[str]:
+    if not isinstance(genre_ids, (list, tuple,set)):
+        return []
+    labels = {
+            edm_hash[genre_id]
+            for genre_id in genre_ids
+            if genre_id in edm_hash
+    }
+    return sorted(labels)
+
+
+
+def build_edmLookup() -> dict[int,str]:
+    genres = pd.read_csv(METADATA_DIR / "genres.csv").set_index("genre_id")
+    mask = (
+        (genres["top_level"] == 15) & (genres.index != 15)
     )
-    genre_labels.index.name = "track_id"
-    return genre_labels
+    edm_genres = genres.loc[mask]
 
-def load_or_extract_features(track_ids: np.ndarray):
+    return edm_genres["title"].to_dict()
+
+def load_or_extract_features(track_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    X: np.ndarray
+    ids: np.ndarray
     if X_PATH.exists() and IDS_PATH.exists():
-        return np.load(X_PATH), np.load(IDS_PATH)
-    return run_extraction(track_ids)
+        X, ids = np.load(X_PATH), np.load(IDS_PATH)
+    else:
+        X, ids = run_extraction(track_ids)
+
+    if X.ndim != 2:
+        raise ValueError(f"Expected a 2D feature matrix, got shape {X.shape}")
+    if ids.ndim != 1 or len(ids) != len(X):
+        raise ValueError(
+            f"Track IDs {ids.shape} do not match feature rows {X.shape}"
+        )
+    return X, ids
 
 def make_splits(dataset: pd.DataFrame, feature_cols: list[str], subgenre=False) -> Splits:
     X = dataset[feature_cols].to_numpy()
@@ -56,7 +94,6 @@ def make_splits(dataset: pd.DataFrame, feature_cols: list[str], subgenre=False) 
 
     label_encoder = LabelEncoder().fit(y)
     y_enc = label_encoder.transform(y)
-    print(X,y)
 
     train_mask = (dataset["fma_split"] == "training").to_numpy()
     val_mask = (dataset["fma_split"] == "validation").to_numpy()
@@ -78,9 +115,9 @@ def make_splits(dataset: pd.DataFrame, feature_cols: list[str], subgenre=False) 
         test_mask=test_mask,
         dev_mask=~test_mask,
         groups=dataset["artist_id"].to_numpy(),
-        Xtrain=scaler.transform(X[train_mask]),
-        Xval=scaler.transform(X[val_mask]),
-        Xtest=scaler.transform(X[test_mask]),
+        Xtrain=np.asarray(scaler.transform(X[train_mask]), dtype=np.float64),
+        Xval= np.asarray(scaler.transform(X[val_mask]), dtype=np.float64),
+        Xtest=np.asarray(scaler.transform(X[test_mask]), dtype=np.float64),
         ytrain=y_enc[train_mask],
         yval=y_enc[val_mask],
         ytest=y_enc[test_mask],
@@ -101,39 +138,52 @@ def overlap_report(dataset: pd.DataFrame, split_col: str = "fma_split") -> None:
         print(f"{name}: {len(shared)} artists")
 
     test_df = dataset[dataset[split_col] == "test"]
-    leaked = test_df["artist_id"].isin(train_artists).sum()
+    artists = test_df["artist_id"]
+    if not isinstance(artists, pd.Series):
+        raise TypeError("unable to find series: artists")
+    leaked = artists.isin(list(train_artists)).sum()
     print(
         f"test tracks with artist also in train: {leaked} / {len(test_df)} "
         f"({leaked / len(test_df):.1%})"
     )
 
-def pick_subgenre(genre_ids: int, allowed: set):
+def pick_subgenre(genre_ids: list[int], allowed: set, genre: pd.DataFrame):
     matches = set(genre_ids) & allowed
     if len(matches) != 1:
         return None
-    genre = pd.read_csv(METADATA_DIR/"genres.csv").set_index("genre_id")
     kept = [gid for gid in genre_ids if gid in allowed]
     if len(kept) == 0:
         return None
     return genre.loc[kept[0], "title"]
 
-def build_subgenres(tracks: pd.DataFrame | None = None):
-    genre = pd.read_csv(METADATA_DIR/"genres.csv").set_index("genre_id")
-    in_med = tracks[("set", "subset")] <= "medium"
-    has_genre = tracks[("track", "genre_top")].notna()
-    subset_df = tracks[in_med & has_genre]
+def build_subgenres(
+    tracks: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    if tracks is None:
+        tracks = load_tracks()
+    genre = pd.read_csv(METADATA_DIR / "genres.csv").set_index("genre_id")
 
-    rock_df = subset_df[subset_df[("track", "genre_top")] == "Rock"]
-    rock_train = rock_df[rock_df[("set", "split")] == "training"]
+    subsets = get_series(tracks, ("set", "subset"))
+    top_genres = get_series(tracks, ("track", "genre_top"))
 
-    edm_df = subset_df[subset_df[("track", "genre_top")] == "Electronic"]
-    edm_train = edm_df[edm_df[("set","split")] == "training"]
+    mask = (subsets <= "medium") & top_genres.notna()
+    subset_df = tracks.loc[mask].copy()
 
-    rock_ids = rock_train[("track", "genres")].dropna().explode()
-    rock_ids = rock_ids[rock_ids != 12]
+    subset_genres = get_series(subset_df, ("track", "genre_top"))
+    rock_df = subset_df.loc[subset_genres == "Rock"].copy()
+    edm_df = subset_df.loc[subset_genres == "Electronic"].copy()
 
-    edm_ids = edm_train[("track", "genres")].dropna().explode()
-    edm_ids = edm_ids[edm_ids != 15]
+    rock_split = get_series(rock_df, ("set", "split"))
+    edm_split = get_series(edm_df, ("set", "split"))
+
+    rock_train = rock_df.loc[rock_split == "training"]
+    edm_train = edm_df.loc[edm_split == "training"]
+
+    rock_ids = get_series(rock_train, ("track", "genres")).dropna().explode()
+    rock_ids = rock_ids.loc[rock_ids != 12]
+
+    edm_ids = get_series(edm_train, ("track", "genres")).dropna().explode()
+    edm_ids = edm_ids.loc[edm_ids != 15]
     rock_counts = rock_ids.value_counts()
     edm_counts = edm_ids.value_counts()
     filtered_rock = rock_counts[rock_counts >= 200]
@@ -153,10 +203,10 @@ def build_subgenres(tracks: pd.DataFrame | None = None):
     rock_df = rock_df.copy()
     edm_df = edm_df.copy()
     rock_df["subgenre"] = rock_df[("track","genres")].map(
-            lambda ids: pick_subgenre(ids, allowed_rock)
+            lambda ids: pick_subgenre(ids, allowed_rock,genre )
     )
     edm_df["subgenre"] = edm_df[("track","genres")].map(
-            lambda ids: pick_subgenre(ids, allowed_edm)
+            lambda ids: pick_subgenre(ids, allowed_edm,genre )
     )
     
     print(rock_df["subgenre"].isna().mean())

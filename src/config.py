@@ -15,6 +15,8 @@ X_PATH       = OUTPUTS_DIR / f"X_{DATA_TAG}.npy"
 IDS_PATH      = OUTPUTS_DIR / f"track_ids_{DATA_TAG}.npy"
 BAD_FILES_CSV = OUTPUTS_DIR / f"bad_files_{DATA_TAG}.csv"
 DATASET_CSV   = OUTPUTS_DIR / f"features_with_genre_{DATA_TAG}.csv"
+EDM_DATASET = OUTPUTS_DIR / "edm_multilabel_set.csv"
+EDM_LABEL_MANIFEST = OUTPUTS_DIR / "edm_manifest.csv"
 # Librosa params
 SR          = 22050
 DURATION    = 30.0

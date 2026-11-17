@@ -81,7 +81,7 @@ class FreeMusicArchive:
 
         id_ = 2 if dataset == 'track' else 1
         row = self._get_data(dataset, id_)
-        df = pd.DataFrame(columns=row.keys())
+        df = pd.DataFrame(columns=list(row.keys()))
         df.set_index(index, inplace=True)
 
         not_found_ids = []
@@ -214,12 +214,13 @@ def load(filepath):
 
         SUBSETS = ('small', 'medium', 'large')
         try:
-            tracks['set', 'subset'] = tracks['set', 'subset'].astype(
-                    'category', categories=SUBSETS, ordered=True)
+            tracks[("set", "subset")] = tracks[("set", "subset")].astype(
+                pd.CategoricalDtype(categories=SUBSETS, ordered=True)
+            )
         except (ValueError, TypeError):
-            # the categories and ordered arguments were removed in pandas 0.25
-            tracks['set', 'subset'] = tracks['set', 'subset'].astype(
-                     pd.CategoricalDtype(categories=SUBSETS, ordered=True))
+            tracks[("set", "subset")] = tracks[("set", "subset")].astype(
+                pd.CategoricalDtype(categories=SUBSETS, ordered=True)
+            )
 
         COLUMNS = [('track', 'genre_top'), ('track', 'license'),
                    ('album', 'type'), ('album', 'information'),
@@ -258,7 +259,7 @@ class RawAudioLoader(Loader):
         self.shape = (NB_AUDIO_SAMPLES * sampling_rate // SAMPLING_RATE, )
 
     def load(self, filepath):
-        return self._load(filepath)[:self.shape[0]]
+       raise NotImplementedError 
 
 
 class LibrosaLoader(RawAudioLoader):
@@ -303,7 +304,7 @@ class FfmpegLoader(RawAudioLoader):
         # 30s at 44.1 kHz ~= 1.3e6
         proc = sp.run(command, stdout=sp.PIPE, bufsize=10**7, stderr=sp.DEVNULL, check=True)
 
-        return np.fromstring(proc.stdout, dtype="int16")
+        return np.frombuffer(proc.stdout, dtype=np.int16)
 
 
 def build_sample_loader(audio_dir, Y, loader):
@@ -323,7 +324,7 @@ def build_sample_loader(audio_dir, Y, loader):
             self.batch_size = batch_size
             self.loader = loader
             self.X = np.empty((self.batch_size, *loader.shape))
-            self.Y = np.empty((self.batch_size, Y.shape[1]), dtype=np.int)
+            self.Y = np.empty((self.batch_size, Y.shape[1]), dtype=np.int16)
 
         def __iter__(self):
             return self
@@ -348,6 +349,7 @@ def build_sample_loader(audio_dir, Y, loader):
 
             batch_size = 0
             for tid in tids:
+                audio_path = get_audio_path(audio_dir, tid)
                 try:
                     audio_path = get_audio_path(audio_dir, tid)
                     self.X[batch_size] = self.loader.load(audio_path)
@@ -386,4 +388,13 @@ def overlap(df, split_col="fma_split"):
     leaked = test_df["artist_id"].isin(train_artists).sum()
     print(f"test tracks with artist also in train: {leaked} / {len(test_df)} "
         f"({leaked / len(test_df):.1%})")
+
+def get_series(
+    frame: pd.DataFrame,
+    column: str | tuple[str, str],
+) -> pd.Series:
+    result = frame[column]
+    if not isinstance(result, pd.Series):
+        raise TypeError(f"Expected a single column: {column!r}")
+    return result
 

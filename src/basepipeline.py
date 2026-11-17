@@ -1,5 +1,10 @@
 from src.config import OUTPUTS_DIR, MODELS_DIR, RNG
-from src.data import build_dataset, make_splits, overlap_report, build_subgenres
+from src.data import ( 
+    build_dataset, 
+    make_splits, 
+    overlap_report, 
+    build_subgenres,
+)
 from src.train import train_all
 import argparse
 import pandas as pd
@@ -11,6 +16,7 @@ from src.evaluate import (
       plot_confusion_matrix,
       run_cv,
   )
+from src.utils import get_series
 from sklearn.dummy import DummyClassifier
 sns.set_context("notebook")
 
@@ -36,8 +42,12 @@ def print_genreinfo(dataset: pd.DataFrame):
 def main(skip_cv=False) -> None:
     sns.set_context("notebook")
     dataset, feature_cols = build_dataset(subgenre=True)
-    rockdf = dataset[(dataset["genre"] == "Rock") & dataset["subgenre"].notna()].copy()
-    edmdf = dataset[(dataset["genre"] == "Electronic") & dataset["subgenre"].notna()].copy()
+    subsetSubgenre_rock = (get_series(dataset,("genre","Rock")))
+    subsetSubgenre_edm = get_series(dataset,("genre", "Electronic"))
+    rockmask = subsetSubgenre_rock & dataset["subgenre"].notna()
+    edmmask = subsetSubgenre_edm & dataset["subgenre"].notna()
+    rockdf = dataset.loc[rockmask].copy()
+    edmdf = dataset.loc[edmmask].copy()
 
     for name, frame in [("Rock", rockdf), ("Electronic", edmdf)]:
         training_rows = frame["fma_split"] == "training"
@@ -52,6 +62,7 @@ def main(skip_cv=False) -> None:
 
     print_genreinfo(rockdf)
     print_genreinfo(edmdf)
+
     rocksplits = make_splits(rockdf, feature_cols, subgenre=True)
     edmsplits = make_splits(edmdf, feature_cols, subgenre=True)
 
@@ -144,4 +155,3 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     main(skip_cv=args.skip_cv)
-

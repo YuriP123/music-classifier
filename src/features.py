@@ -65,7 +65,7 @@ def _extract_one(tid: int):
         y, sr = librosa.load(audio_path, sr=SR, duration=DURATION)
         if y is None or len(y) < sr:
             raise ValueError("Audio file too short")
-        return tid, extract_features(y, sr), None
+        return tid, extract_features(y, SR), None
     except Exception as e:
         return tid, None, (audio_path, repr(e))
 
@@ -77,8 +77,13 @@ def run_extraction(target_track_ids: np.ndarray):
     results = Parallel(n_jobs=N_JOBS, backend="loky", return_as="generator")(
         delayed(_extract_one)(tid) for tid in todo
     )
+    if results is None:
+        raise RuntimeError("Feature extraction returned no results")
 
-    for tid, feat, err in tqdm(results, total=len(todo), desc="Features"):
+    for result in tqdm(results, total=len(todo), desc="Features"):
+        if result is None:
+            raise RuntimeError("Feature extraction returned an empty result")
+        tid, feat, err = result
         if err is not None:
             bad.append(err)
             continue

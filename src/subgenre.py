@@ -14,7 +14,9 @@
 
 # %%
 import pandas as pd
-from src.data import *
+from src.data import load_tracks
+from src.config import METADATA_DIR
+from src.utils import get_series
 
 
 tracks = load_tracks()
@@ -28,42 +30,46 @@ def pick_subgenre(genre_ids, allowed):
         return None
     return genre.loc[kept[0], "title"]
 
-def build_subgenres(tracks: pd.DataFrame):
-    in_med = tracks[("set", "subset")] <= "medium"
-    has_genre = tracks[("track", "genre_top")].notna()
-    subset_df = tracks[in_med & has_genre]
+def build_subgenres(tracks: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    subsets = get_series(tracks, ("set", "subset"))
+    top_genres = get_series(tracks, ("track", "genre_top"))
+    subset_df = tracks.loc[(subsets <= "medium") & top_genres.notna()]
 
-    rock_df = subset_df[subset_df[("track", "genre_top")] == "Rock"]
-    rock_train = rock_df[rock_df[("set", "split")] == "training"]
+    subset_genres = get_series(subset_df, ("track", "genre_top"))
+    rock_df = subset_df.loc[subset_genres == "Rock"].copy()
+    edm_df = subset_df.loc[subset_genres == "Electronic"].copy()
 
-    edm_df = subset_df[subset_df[("track", "genre_top")] == "Electronic"]
-    edm_train = edm_df[edm_df[("set","split")] == "training"]
+    rock_split = get_series(rock_df, ("set", "split"))
+    edm_split = get_series(edm_df, ("set", "split"))
+    rock_train = rock_df.loc[rock_split == "training"]
+    edm_train = edm_df.loc[edm_split == "training"]
 
-    rock_ids = rock_train[("track", "genres")].dropna().explode()
-    rock_ids = rock_ids[rock_ids != 12]
+    rock_ids = get_series(rock_train, ("track", "genres")).dropna().explode()
+    rock_ids = rock_ids.loc[rock_ids != 12]
 
-    edm_ids = edm_train[("track", "genres")].dropna().explode()
-    edm_ids = edm_ids[edm_ids != 15]
+    edm_ids = get_series(edm_train, ("track", "genres")).dropna().explode()
+    edm_ids = edm_ids.loc[edm_ids != 15]
     rock_counts = rock_ids.value_counts()
     edm_counts = edm_ids.value_counts()
     filtered_rock = rock_counts[rock_counts >= 200]
     filtered_edm = edm_counts[edm_counts >= 200]
     allowed_rock = set(filtered_rock.index)
     allowed_edm = set(filtered_edm.index)
-    rock_df = rock_df.copy()
-    edm_df = edm_df.copy()
-    rock_df["subgenre"] = rock_df[("track","genres")].map(
-            lambda ids: pick_subgenre(ids, allowed_rock)
-    )
-    edm_df["subgenre"] = edm_df[("track","genres")].map(
-            lambda ids: pick_subgenre(ids, allowed_edm)
-    )
-    
-    print(rock_df["subgenre"].isna().mean())
-    print(rock_df.loc[rock_df[("set","split")] == "training" , "subgenre"].value_counts())
 
-    print(edm_df["subgenre"].isna().mean())
-    print(edm_df.loc[edm_df[("set","split")] == "training" , "subgenre"].value_counts())
+    rock_labels = get_series(rock_df, ("track", "genres")).map(
+        lambda ids: pick_subgenre(ids, allowed_rock)
+    )
+    edm_labels = get_series(edm_df, ("track", "genres")).map(
+        lambda ids: pick_subgenre(ids, allowed_edm)
+    )
+    rock_df["subgenre"] = rock_labels
+    edm_df["subgenre"] = edm_labels
+
+    print(rock_labels.isna().mean())
+    print(rock_labels.loc[rock_split == "training"].value_counts())
+
+    print(edm_labels.isna().mean())
+    print(edm_labels.loc[edm_split == "training"].value_counts())
 
     return rock_df, edm_df
 

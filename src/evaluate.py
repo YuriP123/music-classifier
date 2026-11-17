@@ -14,7 +14,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-
+from sklearn.base import BaseEstimator
 from src.config import CV_FOLDS, CV_SUMMARY_CSV, KBEST_K, OUTPUTS_DIR, RNG, TEST_SUMMARY_CSV
 from src.data import Splits
 from src.train import SELECTED_MODEL, build_models
@@ -24,23 +24,20 @@ def evaluate_model(name, genre,model, X_eval, y_eval_enc, label_encoder, verbose
     y_pred = model.predict(X_eval)
     acc = accuracy_score(y_eval_enc, y_pred)
     macro_p, macro_r, macro_f1, _ = precision_recall_fscore_support(
-        y_eval_enc, y_pred, average="macro", zero_division=0
+        y_eval_enc, y_pred, average="macro", zero_division=0 # pyright: ignore[reportArgumentType]
     )
-    weighted_f1 = f1_score(y_eval_enc, y_pred, average="weighted", zero_division=0)
+    weighted_f1 = f1_score(y_eval_enc, y_pred, average="weighted", zero_division=0) # pyright: ignore[reportArgumentType]
 
-    report_kwargs = dict(
-        labels=np.arange(len(label_encoder.classes_)),
-        target_names=label_encoder.classes_,
-        zero_division=0,
-    )
+    labels = np.arange(len(label_encoder.classes_))
+
     if verbose:
         print(
             f"\n=== {name}_{genre}- accuracy: {acc:.4f} | macro F1: {macro_f1:.4f} "
             f"| weighted F1: {weighted_f1:.4f} ==="
         )
-        print(classification_report(y_eval_enc, y_pred, **report_kwargs))
+        print(classification_report(y_eval_enc, y_pred, labels=labels,target_names=label_encoder.classes_, zero_division=0,)) # pyright: ignore[reportArgumentType]
 
-    per_class = classification_report(y_eval_enc, y_pred, output_dict=True, **report_kwargs)
+    per_class = classification_report(y_eval_enc, y_pred, labels=labels,target_names=label_encoder.classes_, output_dict=True, zero_division=0,) # pyright: ignore[reportArgumentType] 
     return {
         "name": name,
         "accuracy": acc,
@@ -90,7 +87,7 @@ def plot_confusion_matrix(name, model, X_eval, y_eval_enc, label_encoder, normal
         labels=np.arange(len(label_encoder.classes_)),
         display_labels=label_encoder.classes_,
         normalize=normalize,
-        xticks_rotation=45,
+        xticks_rotation=45, # pyright: ignore[reportArgumentType]
         values_format=".2f",
         colorbar=False,
         ax=ax,
@@ -104,7 +101,9 @@ def plot_confusion_matrix(name, model, X_eval, y_eval_enc, label_encoder, normal
 
 
 def _pipeline(estimator, with_select=False) -> Pipeline:
-    steps = [("scaler", StandardScaler())]
+    steps : list[tuple[str, BaseEstimator]] = [
+        ("scaler", StandardScaler()),
+    ]
     if with_select:
         steps.append(("select", SelectKBest(score_func=f_classif, k=KBEST_K)))
     steps.append(("clf", estimator))
