@@ -22,9 +22,9 @@ class Splits:
     Xtrain: np.ndarray
     Xval: np.ndarray
     Xtest: np.ndarray
-    ytrain: np.ndarray
-    yval: np.ndarray
-    ytest: np.ndarray
+    Ytrain: np.ndarray
+    Yval: np.ndarray
+    Ytest: np.ndarray
 
 def load_tracks() -> pd.DataFrame:
     tracks = utils.load(METADATA_DIR / "tracks.csv")
@@ -115,12 +115,14 @@ def make_splits(dataset: pd.DataFrame, feature_cols: list[str], subgenre=False) 
         test_mask=test_mask,
         dev_mask=~test_mask,
         groups=dataset["artist_id"].to_numpy(),
+
         Xtrain=np.asarray(scaler.transform(X[train_mask]), dtype=np.float64),
         Xval= np.asarray(scaler.transform(X[val_mask]), dtype=np.float64),
         Xtest=np.asarray(scaler.transform(X[test_mask]), dtype=np.float64),
-        ytrain=y_enc[train_mask],
-        yval=y_enc[val_mask],
-        ytest=y_enc[test_mask],
+
+        Ytrain=y_enc[train_mask],
+        Yval=y_enc[val_mask],
+        Ytest=y_enc[test_mask],
     )
 
 

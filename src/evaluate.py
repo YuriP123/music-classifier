@@ -11,9 +11,10 @@ from sklearn.metrics import (
     f1_score,
     precision_recall_fscore_support,
 )
+from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_score
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import StandardScaler, normalize
 from sklearn.base import BaseEstimator
 from src.config import CV_FOLDS, CV_SUMMARY_CSV, KBEST_K, OUTPUTS_DIR, RNG, TEST_SUMMARY_CSV
 from src.data import Splits
@@ -59,7 +60,7 @@ def evaluate_all(trained: dict, splits: Splits, genre: str):
             else splits.Xtest
         )
         results.append(
-            evaluate_model(name, genre, entry["model"], X_eval, splits.ytest, splits.label_encoder)
+            evaluate_model(name, genre, entry["model"], X_eval, splits.Ytest, splits.label_encoder)
         )
 
     summary = (
@@ -141,3 +142,15 @@ def run_cv(splits: Splits) -> pd.DataFrame:
         pd.DataFrame(rows).sort_values("cv_mean", ascending=False).reset_index(drop=True)
     )
     return cv_summary
+
+def precisionAtK(Xquery,Yquery,XqueryRef,YqueryRef,k) -> np.ndarray:
+    Xquery = np.asarray(normalize(Xquery))
+    XqueryRef = np.asarray(normalize(XqueryRef))
+    cosim = Xquery @ XqueryRef.T
+    idx = np.argpartition(-cosim,k-1,1)[:,:k]
+    topk = YqueryRef[idx]
+    matches = topk == Yquery[:,None]
+    matches_avg = matches.mean(axis=1)
+    
+    return matches_avg
+

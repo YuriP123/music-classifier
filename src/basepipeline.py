@@ -14,6 +14,7 @@ from src.evaluate import (
       evaluate_all,
       evaluate_model,
       plot_confusion_matrix,
+      precisionAtK,
       run_cv,
   )
 from src.utils import get_series
@@ -73,16 +74,19 @@ def main(skip_cv=False) -> None:
         f"Train: {edmsplits.Xtrain.shape} | Val: {edmsplits.Xval.shape} | Test: {edmsplits.Xtest.shape}"
     )
 
+    rockprecision = precisionAtK(rocksplits.Xtest, rocksplits.Ytest, rocksplits.Xtrain, rocksplits.Ytrain,3)
+    edmprecision = precisionAtK(edmsplits.Xtest, edmsplits.Ytest, edmsplits.Xtrain, edmsplits.Ytrain,3)
+
     for genre, splits in [("rock", rocksplits), ("edm", edmsplits)]:
         baseline = DummyClassifier(strategy="most_frequent")
-        baseline.fit(splits.Xtrain, splits.ytrain)
+        baseline.fit(splits.Xtrain, splits.Ytrain)
 
         evaluate_model(
             name="majority_baseline_validation",
             genre=genre,
             model=baseline,
             X_eval=splits.Xval,
-            y_eval_enc=splits.yval,
+            y_eval_enc=splits.Yval,
             label_encoder=splits.label_encoder,
     )
 
@@ -98,7 +102,7 @@ def main(skip_cv=False) -> None:
                 genre=genre,
                 model=trained["M7_lgbm"]["model"],
                 X_eval=splits.Xval,
-                y_eval_enc=splits.yval,
+                y_eval_enc=splits.Yval,
                 label_encoder=splits.label_encoder,
         )
 
@@ -131,12 +135,12 @@ def main(skip_cv=False) -> None:
 
     plot_confusion_matrix(
         f"{bestrock}_rock", best_Rockentry["model"],
-        X_Rockeval, rocksplits.ytest, rocksplits.label_encoder,
+        X_Rockeval, rocksplits.Ytest, rocksplits.label_encoder,
     )
 
     plot_confusion_matrix(
         f"{bestedm}_edm", best_Edmentry["model"],
-        X_Edmeval, edmsplits.ytest, edmsplits.label_encoder,
+        X_Edmeval, edmsplits.Ytest, edmsplits.label_encoder,
     )
 
     if not skip_cv:

@@ -57,7 +57,7 @@ def build_models() -> dict:
 
 
 def fit_selector(splits: Splits, feature_cols: list[str], genre: str) -> SelectKBest:
-    selector = SelectKBest(score_func=f_classif, k=KBEST_K).fit(splits.Xtrain, splits.ytrain)
+    selector = SelectKBest(score_func=f_classif, k=KBEST_K).fit(splits.Xtrain, splits.Ytrain)
     report = (
         pd.DataFrame({
             "feature": feature_cols,
@@ -103,7 +103,7 @@ def train_all(splits: Splits, feature_cols: list[str], genre: str) -> dict:
             uses_selector = name == SELECTED_MODEL
             Xfit = selector.transform(splits.Xtrain) if uses_selector else splits.Xtrain
             print(f"Training {name}_{genre}...")
-            model.fit(Xfit, splits.ytrain)
+            model.fit(Xfit, splits.Ytrain)
             save_artifact(name, model, splits, genre, feature_cols, selector if uses_selector else None)
             trained[name] = {"model": model, "selector": selector if uses_selector else None}
         else:
