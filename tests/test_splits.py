@@ -5,6 +5,7 @@ import pytest
 from src.data import make_splits
 from src.features import feature_column_names
 from src.utils import get_audio_path
+from src.evaluate import precisionAtK
 
 
 def _toy_dataset(*, leak: bool) -> tuple[pd.DataFrame, list[str]]:
