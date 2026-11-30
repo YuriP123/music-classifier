@@ -1,6 +1,4 @@
 import numpy as np
-import pandas as pd
-import pytest
 
 from src.evaluate import precisionAtK
 
@@ -16,3 +14,18 @@ def test_precision_at_k_partial():
     result = precisionAtK(Xquery,Yquery,XqueryRef,YqueryRef,k)
 
     np.testing.assert_allclose(result,expected)
+
+
+def test_precision_at_k_uses_cosine_not_dot_product():
+    # Scale testing
+    XqueryRef = np.array([[10, 10], [0, 1]],)
+    YqueryRef = np.array(["A","B"])
+    Xquery = np.array([[0,1]])
+    Yquery = np.array(["B"])
+    k=1
+    expected = np.array([1.0])
+    
+    result = precisionAtK(Xquery,Yquery,XqueryRef,YqueryRef,k)
+
+    np.testing.assert_allclose(result,expected)
+
