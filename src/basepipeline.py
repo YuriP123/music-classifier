@@ -43,8 +43,8 @@ def print_genreinfo(dataset: pd.DataFrame):
 def main(skip_cv=False) -> None:
     sns.set_context("notebook")
     dataset, feature_cols = build_dataset(subgenre=True)
-    subsetSubgenre_rock = (get_series(dataset,("genre","Rock")))
-    subsetSubgenre_edm = get_series(dataset,("genre", "Electronic"))
+    subsetSubgenre_rock = (get_series(dataset,"genre")) == "Rock"
+    subsetSubgenre_edm = get_series(dataset,"genre") == "Electronic"
     rockmask = subsetSubgenre_rock & dataset["subgenre"].notna()
     edmmask = subsetSubgenre_edm & dataset["subgenre"].notna()
     rockdf = dataset.loc[rockmask].copy()
@@ -76,6 +76,9 @@ def main(skip_cv=False) -> None:
 
     rockprecision = precisionAtK(rocksplits.Xtest, rocksplits.Ytest, rocksplits.Xtrain, rocksplits.Ytrain,3)
     edmprecision = precisionAtK(edmsplits.Xtest, edmsplits.Ytest, edmsplits.Xtrain, edmsplits.Ytrain,3)
+    rockmean = rockprecision.mean()
+    edmmean = edmprecision.mean()
+    print(f"precision@3: (test & train): | rock {rockmean:.3f} | edm {edmmean:.3f}")
 
     for genre, splits in [("rock", rocksplits), ("edm", edmsplits)]:
         baseline = DummyClassifier(strategy="most_frequent")
