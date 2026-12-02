@@ -51,7 +51,7 @@ Accuracy is dominated by Rock and Electronic. Macro-F1 on the official test set 
 
 ### Listening test (MAEST l12)
 
-One test track per genre, 5 nearest training tracks by cosine similarity on standardised l12 embeddings (`python -m scripts.listening_test`, seed 42). Each neighbour rated y (sounds alike), p (partly) or n (no). Overall: 28 y, 13 p, 9 n out of 50.
+One test track per genre, 5 nearest training tracks by cosine similarity on standardised l12 embeddings (`python -m scripts.listening_test`, seed 42). Each neighbour rated y (sounds alike), p (partly) or n (no). Overall: 28 y, 8 p, 14 n out of 50.
 
 | Query genre   | y / p / n | Notes |
 | ------------- | --------- | ----- |
@@ -62,11 +62,11 @@ One test track per genre, 5 nearest training tracks by cosine similarity on stan
 | Electronic    | 3 / 2 / 0 | Query and neighbours are all chiptune; little variety |
 | International | 2 / 3 / 0 | All reggae/dub or dub-influenced |
 | Country       | 2 / 3 / 0 | No Country-labelled neighbours, but all pass as country or folk |
-| Classical     | 0 / 5 / 0 | Church-music query; all 5 neighbours (one artist) also sound like church music, not broader classical |
+| Classical     | 0 / 0 / 5 | Medieval choral query (MAEST: Classical---Medieval 0.98); all 5 neighbours are one artist, and MAEST gives the top neighbour no confident style (highest score 0.12) |
 | Pop           | 0 / 0 / 5 | Neighbours are instrumental IDM-style electronic. The query itself is electronic, not pop, so the neighbours match its sound; the ratings were made against the Pop label |
 | Blues         | 1 / 0 / 4 | Low similarity (≤0.33); 4 of 5 neighbours are one rock artist |
 
-- Blues is the only real failure. The Pop query is mislabelled electronic in FMA, and its neighbours match how it sounds. Jazz and Country also sound better than their label scores suggest. FMA genre tags are coarse and sometimes wrong, so precision@10 understates l12.
+- Blues and Classical failed. In both, neighbours came mostly from one artist; the Blues neighbours also had low similarity (≤0.33), so the training set has nothing close to that query. The Pop query is mislabelled electronic in FMA, and its neighbours match how it sounds. Jazz and Country also sound better than their label scores suggest. FMA genre tags are coarse and sometimes wrong, so precision@10 understates l12.
 - Neighbours clump by artist (one artist filled 5/5 Classical slots and 4/5 Blues slots). A recommender built on this should cap neighbours per artist.
 - One query per genre is a small sample; Blues and Pop (with a query that actually sounds like pop) should be rechecked with other seeds.
 

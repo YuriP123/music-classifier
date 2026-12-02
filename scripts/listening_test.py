@@ -85,6 +85,7 @@ def listening_test(seed: int, force: bool) -> None:
     Xtest = np.asarray(normalize(scaler.transform(X[test_mask])))
     train = data.loc[train_mask].reset_index(drop=True)
     test = data.loc[test_mask].reset_index(drop=True)
+    test["row"] = np.arange(len(test))
 
     queries = pick_queries(test, seed)
     lines = [
@@ -97,7 +98,8 @@ def listening_test(seed: int, force: bool) -> None:
         "",
     ]
 
-    for qi, q in queries.iterrows():
+    rows = queries["row"].to_numpy(dtype=int)
+    for qi, (_, q) in zip(rows, queries.iterrows()):
         sims = Xtrain @ Xtest[qi]
         top = np.argsort(-sims)[:K]
 
