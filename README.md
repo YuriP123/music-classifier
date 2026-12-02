@@ -24,6 +24,31 @@ XGBoost and LightGBM were added after the split was fixed, so they have no leake
 
 Accuracy is dominated by Rock and Electronic. Macro-F1 on the official test set is much lower (~0.33–0.37 for the tree/MLP models), which is the number that actually reflects rare classes (Blues, Easy Listening, Pop).
 
+## MAEST Findings
+
+| Genre               | 84 features | MAEST l7 | MAEST l12 |
+| ------------------- | ----------- | -------- | --------- |
+| Blues               | 0.000       | 0.012    | 0.050     |
+| Easy Listening      | 0.000       | 0.000    | 0.000     |
+| Country             | 0.006       | 0.650    | 0.622     |
+| Soul-RnB            | 0.012       | 0.012    | 0.026     |
+| Pop                 | 0.061       | 0.097    | 0.183     |
+| Instrumental        | 0.157       | 0.187    | 0.175     |
+| Jazz                | 0.179       | 0.451    | 0.654     |
+| International       | 0.182       | 0.505    | 0.657     |
+| Experimental        | 0.188       | 0.340    | 0.348     |
+| Folk                | 0.236       | 0.376    | 0.436     |
+| Spoken              | 0.333       | 0.233    | 0.283     |
+| Classical           | 0.492       | 0.879    | 0.918     |
+| Hip-Hop             | 0.524       | 0.808    | 0.826     |
+| Electronic          | 0.525       | 0.741    | 0.780     |
+| Rock                | 0.664       | 0.794    | 0.831     |
+| Old-Time / Historic | 0.953       | 1.000    | 0.996     |
+| macro               | 0.282       | 0.443    | 0.487     |
+| micro               | 0.444       | 0.613    | 0.652     |
+
+- Blues, Easy Listening, Soul-RnB, Country and Spoken have only 1–3 test artists each, so their scores are noisy.
+
 ## Setup
 
 1. Download [fma_metadata.zip](https://os.unil.cloud.switch.ch/fma/fma_metadata.zip) and [fma_medium.zip](https://os.unil.cloud.switch.ch/fma/fma_medium.zip) from the [FMA repo](https://github.com/mdeff/fma).
