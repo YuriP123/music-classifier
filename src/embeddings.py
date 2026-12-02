@@ -22,9 +22,13 @@ SAMPLE_RATE = 16000
 DURATION = 30.0
 LAYERS = (7, 12)  # hidden_states[0] is the patch embedding; hidden_states[i] is the output of block i
 SHARD_SIZE = 500
+EMBED_DIM = 3 * 768  # pool(): CLS + DIST + mean of patch tokens
+N_STYLES = 519
+ARRAY_WIDTHS = {**{f"l{layer}": EMBED_DIM for layer in LAYERS}, "styles": N_STYLES}
 
 EMBED_DIR = OUTPUTS_DIR / "embeddings" / "maest"
 SHARD_DIR = EMBED_DIR / "shards"
+SHARD_GLOB = "shard_[0-9][0-9][0-9][0-9][0-9].npz"  # exact: must not match shard_XXXXX.tmp.npz
 
 
 def audio_path(track_id: int) -> Path:
@@ -113,6 +117,29 @@ def embed_batch(model, mels: torch.Tensor, device: torch.device) -> dict[str, np
     return {k: v.float().cpu().numpy() for k, v in result.items()}
 
 
+def check_arrays(arrays: dict[str, np.ndarray], n_rows: int, where: str) -> None:
+    """Every array has one row per track and the expected width, with no NaN or inf."""
+    for k, width in ARRAY_WIDTHS.items():
+        a = arrays[k]
+        if a.shape != (n_rows, width):
+            raise RuntimeError(f"{where}: {k} has shape {a.shape}, expected ({n_rows}, {width})")
+        if not np.isfinite(a).all():
+            raise RuntimeError(f"{where}: {k} contains NaN or inf")
+
+
+def check_complete(track_ids: np.ndarray, ids: np.ndarray, failed_ids: np.ndarray) -> None:
+    """Every track is either embedded or failed, exactly once, and embedded ids keep track_ids order."""
+    if len(np.unique(track_ids)) != len(track_ids):
+        raise RuntimeError("track_ids contains duplicates")
+    both = np.concatenate([ids, failed_ids])
+    if len(both) != len(track_ids) or not np.array_equal(np.sort(both), np.sort(track_ids)):
+        raise RuntimeError(
+            f"{len(ids)} embedded + {len(failed_ids)} failed does not cover the {len(track_ids)} tracks exactly once"
+        )
+    if not np.array_equal(ids, track_ids[~np.isin(track_ids, failed_ids)]):
+        raise RuntimeError("embedded ids are not in the same order as track_ids")
+
+
 def run(track_ids: np.ndarray, model, device: torch.device, batch_size: int, workers: int):
     """Yields (ids, arrays, failures) per batch, plus the time spent inside the model."""
     loader = DataLoader(
@@ -162,15 +189,24 @@ def extract_all(batch_size: int, workers: int, device_name: str, max_shards: int
             failures.extend(failed)
             if arrays is None:
                 continue
+            check_arrays(arrays, len(batch_ids), f"shard {s}")
             ids.extend(batch_ids)
             for k in parts:
                 parts[k].append(arrays[k])
+        shard = {
+            k: np.concatenate(v) if v else np.empty((0, ARRAY_WIDTHS[k]), dtype=np.float32)
+            for k, v in parts.items()
+        }
+        ids_arr = np.asarray(ids, dtype=np.int32)
+        failed_arr = np.asarray([t for t, _ in failures], dtype=np.int32)
+        check_arrays(shard, len(ids_arr), f"shard {s}")
+        check_complete(shard_ids, ids_arr, failed_arr)
         save_npz_atomic(
             path,
-            ids=np.asarray(ids, dtype=np.int32),
-            failed_ids=np.asarray([t for t, _ in failures], dtype=np.int32),
+            ids=ids_arr,
+            failed_ids=failed_arr,
             failed_errors=np.asarray([e for _, e in failures], dtype=str),
-            **{k: np.concatenate(v) if v else np.empty((0,)) for k, v in parts.items()},
+            **shard,
         )
         rate = len(shard_ids) / (time.perf_counter() - start)
         left = (n_shards - s - 1) * SHARD_SIZE / rate / 3600
@@ -178,18 +214,33 @@ def extract_all(batch_size: int, workers: int, device_name: str, max_shards: int
 
 
 def merge() -> None:
-    shards = sorted(SHARD_DIR.glob("shard_[0-9]*.npz"))
-    expected = (len(np.load(IDS_PATH)) + SHARD_SIZE - 1) // SHARD_SIZE
-    if len(shards) != expected:
-        raise RuntimeError(f"found {len(shards)} shards, expected {expected}; finish extraction first")
+    track_ids = np.load(IDS_PATH)
+    n_shards = (len(track_ids) + SHARD_SIZE - 1) // SHARD_SIZE
+    expected = [SHARD_DIR / f"shard_{s:05d}.npz" for s in range(n_shards)]
+    shards = sorted(SHARD_DIR.glob(SHARD_GLOB))
+    if shards != expected:
+        missing = sorted({p.name for p in expected} - {p.name for p in shards})
+        extra = sorted({p.name for p in shards} - {p.name for p in expected})
+        raise RuntimeError(f"shards don't match: missing {missing[:5]}, unexpected {extra[:5]}; finish extraction first")
     loaded = [np.load(p) for p in shards]
-    np.save(EMBED_DIR / "maest_ids.npy", np.concatenate([d["ids"] for d in loaded]))
 
-    for k in ("l7", "l12", "styles"):
-        np.save(EMBED_DIR / f"maest_{k}.npy", np.concatenate([d[k] for d in loaded if len(d["ids"])]))
+    # Validate everything before writing anything, so a bad shard can't leave half-updated outputs.
+    # An all-failed shard has no rows to check (shards written before the shape fix stored those as shape (0,)).
+    for p, d in zip(shards, loaded):
+        if len(d["ids"]):
+            check_arrays({k: d[k] for k in ARRAY_WIDTHS}, len(d["ids"]), p.name)
+    ids = np.concatenate([d["ids"] for d in loaded])
+    failed_ids = np.concatenate([d["failed_ids"] for d in loaded])
+    check_complete(track_ids, ids, failed_ids)
+    arrays = {k: np.concatenate([d[k] for d in loaded if len(d["ids"])]) for k in ARRAY_WIDTHS}
+    check_arrays(arrays, len(ids), "merged")
+
+    np.save(EMBED_DIR / "maest_ids.npy", ids)
+    for k, a in arrays.items():
+        np.save(EMBED_DIR / f"maest_{k}.npy", a)
 
     pd.DataFrame({
-        "track_id": np.concatenate([d["failed_ids"] for d in loaded]),
+        "track_id": failed_ids,
         "error": np.concatenate([d["failed_errors"] for d in loaded]),
     }).to_csv(EMBED_DIR / "maest_failed.csv", index=False)
 
@@ -223,7 +274,7 @@ def pilot(batch_size: int, workers: int, device_name: str, seed: int = 42) -> No
             rows.append({"track_id": tid, "genre": genre_of[tid], "top_styles": f"FAILED: {err}"})
         if arrays is None:
             continue
-        assert arrays["l7"].shape[1] == arrays["l12"].shape[1] == 2304
+        check_arrays(arrays, len(ids), "pilot")
         for tid, scores in zip(ids, arrays["styles"]):
             top = np.argsort(scores)[::-1][:3]
             rows.append({
