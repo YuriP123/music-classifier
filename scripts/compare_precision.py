@@ -45,7 +45,7 @@ def compare_precision():
         scaler = StandardScaler().fit(X[splits.train_mask])
         Xtrain = scaler.transform(X[splits.train_mask])
         Xtest = scaler.transform(X[splits.test_mask])
-        results[f"MAEST {layer}"] = evaluate(Xtrain,splits.Ytrain,Xtest,splits.Ytest,class_names, "MAEST")
+        results[f"MAEST {layer}"] = evaluate(Xtrain,splits.Ytrain,Xtest,splits.Ytest,class_names, layer)
 
     per_genre = {name: pg for name, (pg, _) in results.items()}
     micro = {name: m for name, (_, m) in results.items()}
