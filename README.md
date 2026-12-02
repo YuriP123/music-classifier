@@ -49,6 +49,27 @@ Accuracy is dominated by Rock and Electronic. Macro-F1 on the official test set 
 
 - Blues, Easy Listening, Soul-RnB, Country and Spoken have only 1–3 test artists each, so their scores are noisy.
 
+### Listening test (MAEST l12)
+
+One test track per genre, 5 nearest training tracks by cosine similarity on standardised l12 embeddings (`python -m scripts.listening_test`, seed 42). Each neighbour rated y (sounds alike), p (partly) or n (no). Overall: 28 y, 13 p, 9 n out of 50.
+
+| Query genre   | y / p / n | Notes |
+| ------------- | --------- | ----- |
+| Rock          | 5 / 0 / 0 | |
+| Hip-Hop       | 5 / 0 / 0 | All clearly hip-hop |
+| Jazz          | 5 / 0 / 0 | Two neighbours labelled Experimental still sound alike |
+| Folk          | 5 / 0 / 0 | |
+| Electronic    | 3 / 2 / 0 | Query and neighbours are all chiptune; little variety |
+| International | 2 / 3 / 0 | All reggae/dub or dub-influenced |
+| Country       | 2 / 3 / 0 | No Country-labelled neighbours, but all pass as country or folk |
+| Classical     | 0 / 5 / 0 | Church-music query; all 5 neighbours (one artist) also sound like church music, not broader classical |
+| Pop           | 0 / 0 / 5 | Neighbours are instrumental IDM-style electronic. The query itself is electronic, not pop, so the neighbours match its sound; the ratings were made against the Pop label |
+| Blues         | 1 / 0 / 4 | Low similarity (≤0.33); 4 of 5 neighbours are one rock artist |
+
+- Blues is the only real failure. The Pop query is mislabelled electronic in FMA, and its neighbours match how it sounds. Jazz and Country also sound better than their label scores suggest. FMA genre tags are coarse and sometimes wrong, so precision@10 understates l12.
+- Neighbours clump by artist (one artist filled 5/5 Classical slots and 4/5 Blues slots). A recommender built on this should cap neighbours per artist.
+- One query per genre is a small sample; Blues and Pop (with a query that actually sounds like pop) should be rechecked with other seeds.
+
 ## Setup
 
 1. Download [fma_metadata.zip](https://os.unil.cloud.switch.ch/fma/fma_metadata.zip) and [fma_medium.zip](https://os.unil.cloud.switch.ch/fma/fma_medium.zip) from the [FMA repo](https://github.com/mdeff/fma).
